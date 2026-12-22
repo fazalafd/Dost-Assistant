@@ -28,7 +28,7 @@ function writeMounts(mounts, env = process.env) {
 }
 
 /**
- * Ensures targetPath stays strictly inside rootPath (blocks ../ traversal attacks).
+ * Ensures targetPath stays strictly inside rootPath (blocks ../ traversal AND symlink escapes).
  */
 export function assertWithinMount(rootPath, targetPath) {
   const realRoot = fs.realpathSync(rootPath);
@@ -37,7 +37,63 @@ export function assertWithinMount(rootPath, targetPath) {
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new Error(`Path traversal blocked: '${targetPath}' escapes mount '${realRoot}'`);
   }
-  return resolved;
+
+  // Walk upward until we find an existing path to resolve any symlink segments.
+  let probe = resolved;
+  const missingParts = [];
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    missingParts.unshift(path.basename(probe));
+    probe = parent;
+  }
+  const realProbe = fs.existsSync(probe) ? fs.realpathSync(probe) : probe;
+  const canonical = path.resolve(realProbe, ...missingParts);
+  const realRel = path.relative(realRoot, canonical);
+  if (realRel.startsWith("..") || path.isAbsolute(realRel)) {
+    throw new Error(`Symlink escape blocked: '${targetPath}' resolves outside mount '${realRoot}'`);
+  }
+  return canonical;
+}
+
+function globToRegExp(pattern) {
+  const normalized = pattern.replace(/\\/g, "/");
+  let re = "^";
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
+    if (ch === "*") {
+      if (normalized[i + 1] === "*") {
+        re += normalized[i + 2] === "/" ? "(?:.*/)?" : ".*";
+        i += normalized[i + 2] === "/" ? 2 : 1;
+      } else {
+        re += "[^/]*";
+      }
+    } else if (ch === "?") {
+      re += "[^/]";
+    } else if (".+^${}()|[]\\".includes(ch)) {
+      re += `\\${ch}`;
+    } else {
+      re += ch;
+    }
+  }
+  return new RegExp(re + "$");
+}
+
+/**
+ * Verifies targetPath is both inside the mount and matches at least one readWriteGlobs pattern.
+ */
+export function assertWriteAllowed(mount, targetPath) {
+  const canonical = assertWithinMount(mount.rootPath, targetPath);
+  const realRoot = fs.realpathSync(mount.rootPath);
+  const rel = path.relative(realRoot, canonical).replace(/\\/g, "/");
+  const globs = Array.isArray(mount.readWriteGlobs) && mount.readWriteGlobs.length > 0
+    ? mount.readWriteGlobs
+    : ["**/*"];
+  const allowed = globs.some((g) => globToRegExp(g).test(rel));
+  if (!allowed) {
+    throw new Error(`Write blocked: '${rel}' is outside allowed readWriteGlobs (${globs.join(", ")})`);
+  }
+  return canonical;
 }
 
 function isGitRepo(dir) {
@@ -51,18 +107,31 @@ function isGitRepo(dir) {
   }
 }
 
-function walkWorkingTree(rootDir, currentDir = rootDir, out = []) {
+const DEFAULT_IGNORED_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
+
+function walkWorkingTree(rootDir, currentDir = rootDir, out = [], ignoredDirs = DEFAULT_IGNORED_DIRS) {
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
-    if (entry.name === ".git") continue;
+    if (ignoredDirs.has(entry.name)) continue;
     const full = path.join(currentDir, entry.name);
     const rel = path.relative(rootDir, full);
     if (entry.isDirectory()) {
-      walkWorkingTree(rootDir, full, out);
+      walkWorkingTree(rootDir, full, out, ignoredDirs);
     } else if (entry.isFile()) {
       out.push(rel);
     }
   }
   return out;
+}
+
+function removeEmptyDirs(rootDir, currentDir = rootDir, ignoredDirs = DEFAULT_IGNORED_DIRS) {
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || ignoredDirs.has(entry.name)) continue;
+    const full = path.join(currentDir, entry.name);
+    removeEmptyDirs(rootDir, full, ignoredDirs);
+    if (fs.readdirSync(full).length === 0) {
+      fs.rmdirSync(full);
+    }
+  }
 }
 
 /**
@@ -122,7 +191,7 @@ export function attachRepo(repoPath, options = {}) {
 
 /**
  * Restores an attached repository byte-for-byte to its latest (or specified) snapshot:
- * restores modified & deleted files and removes any newly created files outside .git.
+ * restores modified & deleted files and removes any newly created files & empty dirs outside .git.
  */
 export function undoMount(mountId, options = {}) {
   const mounts = readMounts(options.env);
@@ -145,17 +214,20 @@ export function undoMount(mountId, options = {}) {
   const currentFiles = walkWorkingTree(mount.rootPath);
   for (const rel of currentFiles) {
     if (!expectedSet.has(rel)) {
-      fs.rmSync(path.join(mount.rootPath, rel), { force: true });
+      fs.rmSync(assertWithinMount(mount.rootPath, rel), { force: true });
     }
   }
 
   // 2. Restore all snapshot files byte-for-byte
   for (const rel of manifest.files) {
     const src = path.join(snapDir, "files", rel);
-    const dst = path.join(mount.rootPath, rel);
+    const dst = assertWithinMount(mount.rootPath, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
   }
+
+  // 3. Remove newly created empty directories
+  removeEmptyDirs(mount.rootPath);
 
   return {
     mountId,

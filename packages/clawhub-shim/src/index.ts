@@ -3,6 +3,7 @@ export interface DostPluginManifest {
   name: string;
   version: string;
   entry: string;
+  permissions: string[];
   source: "dost" | "clawhub-legacy";
 }
 
@@ -10,9 +11,13 @@ export interface DostPluginManifest {
  * Translates OPENCLAW_* env variables to DOST_* without breaking ClawHub plugins.
  * Explicit DOST_* values always take precedence over OPENCLAW_* fallbacks.
  */
+function getDefaultEnv(): Record<string, string | undefined> {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+}
+
 export function resolveEnv(
   keySuffix: string,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = getDefaultEnv()
 ): string | undefined {
   const dostKey = `DOST_${keySuffix}`;
   const legacyKey = `OPENCLAW_${keySuffix}`;
@@ -31,6 +36,7 @@ export function normalizePluginManifest(
   const name = String(raw.name ?? id).trim();
   const version = String(raw.version ?? "0.0.0").trim();
   const entry = String(raw.entry ?? raw.main ?? "index.js").trim();
+  const permissions = Array.isArray(raw.permissions) ? raw.permissions.map(String) : [];
 
   if (!id) {
     throw new Error(`Invalid plugin manifest (${filename}): missing id/name`);
@@ -41,6 +47,7 @@ export function normalizePluginManifest(
     name,
     version,
     entry,
+    permissions,
     source: isLegacy ? "clawhub-legacy" : "dost",
   };
 }

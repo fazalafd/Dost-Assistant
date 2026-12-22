@@ -5,8 +5,10 @@ progress, and writes a clean YAML config without requiring users to edit JSON.
 """
 from __future__ import annotations
 
+import json
 import pathlib
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
@@ -19,6 +21,9 @@ DEFAULT_ENDPOINTS: dict[str, str] = {
 
 
 def _default_probe(url: str, timeout: float = 0.75) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return False
     req = urllib.request.Request(url, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -84,14 +89,14 @@ def render_dost_yaml(
         'home_dir: "~/.dost"\n\n'
         "models:\n"
         "  local_first: true\n"
-        f'  default_local_provider: "{provider}"\n'
-        f'  local_endpoint: "{endpoint}"\n'
+        f"  default_local_provider: {json.dumps(provider, ensure_ascii=False)}\n"
+        f"  local_endpoint: {json.dumps(endpoint, ensure_ascii=False)}\n"
         "  cloud_escalation_enabled: false\n\n"
         "sidecars:\n"
         "  voice_py:\n"
         "    enabled: true\n"
-        f'    mic_device: "{mic_device}"\n'
-        f'    wake_word: "{clean_wake}"\n'
+        f"    mic_device: {json.dumps(mic_device, ensure_ascii=False)}\n"
+        f"    wake_word: {json.dumps(clean_wake, ensure_ascii=False)}\n"
         "  desktop_hud:\n"
         "    enabled: true\n"
         "    target_fps: 60\n"

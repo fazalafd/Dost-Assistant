@@ -8,11 +8,26 @@ import {
 import { resolveEnv } from "../../../packages/clawhub-shim/src/index.js";
 
 /**
- * Phase 0 stub router demonstrating the Dost Gateway control-plane contract.
- * Phase 1 replaces this with the forked OpenClaw WebSocket server + Worker Threads.
+ * Canonical Dost v1.0 Gateway frame router implementing handshake,
+ * request validation, and fail-closed 3-tier risk approval dispatch.
  */
 export function handleFrame(frame: DostFrame): ResponseFrame | ApprovalAskFrame {
   const now = new Date().toISOString();
+
+  if (!frame || typeof frame !== "object" || frame.v !== DOST_PROTOCOL_VERSION || !frame.id) {
+    return {
+      v: DOST_PROTOCOL_VERSION,
+      id: typeof (frame as { id?: unknown })?.id === "string" ? (frame as { id: string }).id : "unknown",
+      ts: now,
+      type: "res",
+      ok: false,
+      error: {
+        code: "INVALID_FRAME",
+        message: `Expected Dost protocol v${DOST_PROTOCOL_VERSION} frame with id and type.`,
+        retryable: false,
+      },
+    };
+  }
 
   if (frame.type === "handshake") {
     return {
@@ -23,7 +38,7 @@ export function handleFrame(frame: DostFrame): ResponseFrame | ApprovalAskFrame 
       ok: true,
       result: {
         gateway: "dost-gateway",
-        version: "0.1.0",
+        version: "1.0.0",
         roleAccepted: frame.role,
         homeDir: resolveEnv("HOME") ?? "~/.dost",
       },
@@ -31,7 +46,7 @@ export function handleFrame(frame: DostFrame): ResponseFrame | ApprovalAskFrame 
   }
 
   if (frame.type === "req" && frame.method === "tool.invoke") {
-    const capability = String(frame.params.capability ?? "");
+    const capability = String(frame.params?.capability ?? "");
     const decision = classifyCapability(capability);
 
     if (decision.tier === "banned") {

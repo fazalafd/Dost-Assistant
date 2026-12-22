@@ -1,6 +1,7 @@
 """Safe auto-authored SKILL.md draft writer (never auto-activates skills)."""
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import shutil
@@ -12,6 +13,34 @@ def _slugify(name: str) -> str:
     if not slug:
         raise ValueError("Skill name must contain at least one alphanumeric character")
     return slug
+
+
+_SAFE_YAML_SCALAR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
+
+
+def _yaml_quote(value: str) -> str:
+    """Safely encodes a string as a YAML scalar, quoting whenever special chars appear."""
+    if _SAFE_YAML_SCALAR_RE.match(value):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _promote_frontmatter(text: str, approved_by: str) -> str:
+    """Replaces status: draft strictly inside the leading YAML frontmatter block."""
+    match = re.match(r"^---\r?\n(.*?)\r?\n---(\r?\n|$)", text, flags=re.DOTALL)
+    if not match:
+        raise ValueError("SKILL.md is missing valid YAML frontmatter")
+    fm_body = match.group(1)
+    updated_fm, count = re.subn(
+        r"^status:\s*draft\s*$",
+        f"status: active\napproved_by: {_yaml_quote(approved_by.strip())}",
+        fm_body,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if count == 0:
+        raise ValueError("SKILL.md frontmatter does not contain 'status: draft'")
+    return f"---\n{updated_fm}\n---{match.group(2)}{text[match.end():]}"
 
 
 def write_draft_skill(
@@ -31,11 +60,11 @@ def write_draft_skill(
     step_lines = "\n".join(f"{i}. {step.strip()}" for i, step in enumerate(steps, 1))
     content = (
         "---\n"
-        f"name: {slug}\n"
-        f"description: {description.strip()}\n"
+        f"name: {_yaml_quote(slug)}\n"
+        f"description: {_yaml_quote(description.strip())}\n"
         "status: draft\n"
-        f"source_session: {source_session}\n"
-        f"created_at: {now}\n"
+        f"source_session: {_yaml_quote(source_session.strip())}\n"
+        f"created_at: {_yaml_quote(now)}\n"
         "---\n\n"
         f"# {name.strip()}\n\n"
         "## Procedure\n\n"
@@ -61,6 +90,9 @@ def promote_draft_skill(
     if not src_file.is_file():
         raise FileNotFoundError(f"Draft skill not found: {src_file}")
 
+    raw_text = src_file.read_text(encoding="utf-8")
+    promoted_text = _promote_frontmatter(raw_text, approved_by)
+
     dst_dir = root / "active" / clean_slug
     if dst_dir.exists():
         shutil.rmtree(dst_dir)
@@ -68,7 +100,5 @@ def promote_draft_skill(
     shutil.copytree(src_dir, dst_dir)
 
     dst_file = dst_dir / "SKILL.md"
-    text = dst_file.read_text(encoding="utf-8")
-    text = text.replace("status: draft", f"status: active\napproved_by: {approved_by.strip()}", 1)
-    dst_file.write_text(text, encoding="utf-8")
+    dst_file.write_text(promoted_text, encoding="utf-8")
     return dst_file
