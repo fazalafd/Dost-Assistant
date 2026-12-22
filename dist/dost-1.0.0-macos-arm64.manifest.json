@@ -1,0 +1,13 @@
+{
+  "product": "Dost",
+  "version": "1.0.0",
+  "platform": "macos",
+  "enabledToolCount": 49,
+  "disabledWindowsOnlyTools": [
+    "os.registry_write",
+    "shell.powershell"
+  ],
+  "zeroJsonOnboarding": true,
+  "gatewayProtocol": "1.0",
+  "target": "macos-arm64"
+}

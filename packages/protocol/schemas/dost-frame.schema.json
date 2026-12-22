@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dost.local/schemas/dost-frame.schema.json",
+  "title": "Dost WebSocket Protocol Frame v1.0",
+  "type": "object",
+  "required": [
+    "v",
+    "id",
+    "ts",
+    "type"
+  ],
+  "properties": {
+    "v": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ts": {
+      "type": "string",
+      "minLength": 10
+    },
+    "type": {
+      "enum": [
+        "handshake",
+        "req",
+        "res",
+        "event",
+        "approval.ask",
+        "approval.reply"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "handshake"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "role",
+          "clientVersion",
+          "capabilities"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "gateway",
+              "desktop-hud",
+              "tray-wizard",
+              "mind-py",
+              "voice-py",
+              "os-bridge-py",
+              "channel-worker",
+              "cli"
+            ]
+          },
+          "clientVersion": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "req"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "method",
+          "params"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "res"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "event"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "event",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "enum": [
+              "hud.state",
+              "voice.transcript",
+              "agent.thinking",
+              "tool.started",
+              "tool.completed",
+              "sidecar.fault",
+              "security.blocked"
+            ]
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.ask"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approvalId",
+          "capability",
+          "riskTier",
+          "summary",
+          "timeoutSeconds",
+          "defaultAction"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capability": {
+            "type": "string",
+            "minLength": 1
+          },
+          "riskTier": {
+            "enum": [
+              "user_confirm",
+              "biometric_lock"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "defaultAction": {
+            "const": "deny"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.reply"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approvalId",
+          "decision",
+          "responder"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "enum": [
+              "approve_once",
+              "approve_session",
+              "deny"
+            ]
+          },
+          "biometricVerified": {
+            "type": "boolean"
+          },
+          "responder": {
+            "enum": [
+              "hud",
+              "tray",
+              "voice",
+              "timeout"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

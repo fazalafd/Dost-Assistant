@@ -1,0 +1,44 @@
+# Dost v0.1 default configuration (managed by tray-wizard in Phase 3)
+version: 1
+brand: dost
+home_dir: "~/.dost"
+
+gateway:
+  host: "127.0.0.1"
+  port: 18789
+  protocol_version: "1.0"
+  workers:
+    channel_pool: 2
+    scheduler: true
+    agent_runners: 2
+  compat:
+    clawhub_shim: true
+
+models:
+  local_first: true
+  default_local_provider: "ollama"
+  local_endpoint: "http://127.0.0.1:11434"
+  cloud_escalation_enabled: false
+
+security:
+  approval_timeout_seconds: 15
+  default_on_timeout: "deny"
+  panic_hotkey: "Ctrl+Alt+Esc"
+  banned_capabilities:
+    - "hot_load_self_modifying_python"
+    - "unpinned_remote_script_exec"
+    - "silent_voice_buffer_exfiltration"
+
+sidecars:
+  mind_py:
+    enabled: false   # Phase 2
+    db_path: "~/.dost/mind.sqlite"
+  voice_py:
+    enabled: false   # Phase 3
+    wake_word: "dost"
+  desktop_hud:
+    enabled: false   # Phase 4
+    target_fps: 60
+    low_power_on_battery: true
+  os_bridge_py:
+    enabled: false   # Phase 5

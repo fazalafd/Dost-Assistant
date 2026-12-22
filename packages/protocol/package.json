@@ -1,0 +1,9 @@
+{
+  "name": "@dost/protocol",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./schemas/dost-frame.schema.json"
+  }
+}

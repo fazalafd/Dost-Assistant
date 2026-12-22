@@ -1,0 +1,10 @@
+{
+  "product": "Dost",
+  "version": "1.0.0",
+  "platform": "windows",
+  "enabledToolCount": 51,
+  "disabledWindowsOnlyTools": [],
+  "zeroJsonOnboarding": true,
+  "gatewayProtocol": "1.0",
+  "target": "windows-x64"
+}

@@ -1,0 +1,29 @@
+{
+  "name": "dost-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dost \u2014 unified local-first AI agent combining OpenClaw Gateway, Hermes memory/skills, Jarvis voice/onboarding, and quarantined Ultron HUD/OS tools.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "verify:phase0": "python3 scripts/verify_phase0.py",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "gateway:dev": "node --experimental-strip-types apps/gateway/src/server.ts",
+    "verify:phase1": "node --test tests/phase1.test.mjs",
+    "verify:all": "python3 scripts/verify_phase0.py && node --test tests/phase1.test.mjs && python3 -m unittest discover -s services/mind-py/tests -v && python3 -m unittest discover -s services/voice-py/tests -v && node --test tests/phase4.test.mjs && python3 -m unittest discover -s services/os-bridge-py/tests -v && python3 -m unittest discover -s tests -p 'test_phase6*.py' -v",
+    "verify:phase2": "python3 -m unittest discover -s services/mind-py/tests -v",
+    "verify:phase3": "python3 -m unittest discover -s services/voice-py/tests -v",
+    "verify:phase4": "node --test tests/phase4.test.mjs",
+    "verify:phase5": "python3 -m unittest discover -s services/os-bridge-py/tests -v",
+    "verify:phase6": "python3 -m unittest discover -s tests -p 'test_phase6*.py' -v",
+    "package:release": "python3 scripts/package_release.py"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "dost": "./apps/gateway/src/cli.mjs"
+  }
+}

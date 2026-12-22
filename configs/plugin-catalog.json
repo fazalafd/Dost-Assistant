@@ -1,0 +1,36 @@
+{
+  "catalogVersion": "1.0",
+  "entries": [
+    {
+      "id": "dost-git-tools",
+      "tier": "official",
+      "repo": "https://github.com/dost-ai/plugin-git",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ]
+    },
+    {
+      "id": "clawhub-telegram",
+      "tier": "community",
+      "repo": "https://github.com/openclaw/plugin-telegram",
+      "commit": "fedcba9876543210fedcba9876543210fedcba98",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ]
+    },
+    {
+      "id": "dost-win-iot",
+      "tier": "official",
+      "repo": "https://github.com/dost-ai/plugin-win-iot",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "platforms": [
+        "windows"
+      ]
+    }
+  ]
+}
