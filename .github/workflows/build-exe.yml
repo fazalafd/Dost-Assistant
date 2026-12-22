@@ -1,0 +1,64 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main, feat/windows-exe]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Run launcher unit tests
+        run: python -m unittest discover -s tests -p "test_launcher.py" -v
+
+      - name: Build DostAssistant.exe
+        run: |
+          pyinstaller `
+            --onefile `
+            --console `
+            --clean `
+            --noconfirm `
+            --name DostAssistant `
+            --distpath dist-exe `
+            --paths services/mind-py `
+            --paths services/voice-py `
+            --paths services/os-bridge-py `
+            --add-data "apps/desktop-hud/index.html;apps/desktop-hud" `
+            --add-data "apps/tray-wizard/wizard.py;apps/tray-wizard" `
+            --add-data "services/mind-py;services/mind-py" `
+            --add-data "services/voice-py;services/voice-py" `
+            --add-data "services/os-bridge-py;services/os-bridge-py" `
+            --add-data "configs;configs" `
+            --hidden-import mind_py `
+            --hidden-import mind_py.store `
+            --hidden-import voice_py `
+            --hidden-import voice_py.router `
+            --hidden-import os_bridge `
+            --hidden-import os_bridge.bridge `
+            --hidden-import os_bridge.policy `
+            --hidden-import os_bridge.registry `
+            apps/desktop-app/dost_launcher.py
+
+      - name: Smoke-test DostAssistant.exe
+        run: .\dist-exe\DostAssistant.exe --self-test
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DostAssistant-windows-x64
+          path: dist-exe/DostAssistant.exe
+          if-no-files-found: error
+          retention-days: 30
