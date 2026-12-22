@@ -11,9 +11,13 @@ export interface DostPluginManifest {
  * Translates OPENCLAW_* env variables to DOST_* without breaking ClawHub plugins.
  * Explicit DOST_* values always take precedence over OPENCLAW_* fallbacks.
  */
+function getDefaultEnv(): Record<string, string | undefined> {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+}
+
 export function resolveEnv(
   keySuffix: string,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = getDefaultEnv()
 ): string | undefined {
   const dostKey = `DOST_${keySuffix}`;
   const legacyKey = `OPENCLAW_${keySuffix}`;
