@@ -112,6 +112,8 @@ class MindStore:
                 if not line:
                     continue
                 rec = json.loads(line)
+                if not isinstance(rec, dict):
+                    continue
                 role = str(rec.get("role", "user"))
                 content = str(rec.get("content", ""))
                 ts = str(rec.get("ts") or _now_iso())
@@ -124,9 +126,23 @@ class MindStore:
         self.conn.commit()
         return count
 
+    @staticmethod
+    def _sanitize_fts_query(query: str) -> str:
+        """Converts arbitrary user search text into a safe FTS5 MATCH expression."""
+        cleaned = (query or "").strip()
+        if not cleaned:
+            return ""
+        # Quote each whitespace-delimited token so FTS5 operators/punctuation
+        # (-, :, *, unbalanced quotes, NOT/OR/AND) cannot trigger syntax errors.
+        tokens = [tok.replace('"', '""') for tok in cleaned.split() if tok]
+        return " ".join(f'"{tok}"' for tok in tokens)
+
     def search_fts(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            """
+        cleaned = (query or "").strip()
+        if not cleaned:
+            return []
+        safe_limit = max(1, int(limit))
+        sql = """
             SELECT m.id, m.session_id, m.role, m.content, m.ts,
                    bm25(messages_fts) AS rank
             FROM messages_fts
@@ -134,9 +150,14 @@ class MindStore:
             WHERE messages_fts MATCH ?
             ORDER BY rank
             LIMIT ?
-            """,
-            (query, limit),
-        ).fetchall()
+            """
+        try:
+            rows = self.conn.execute(sql, (cleaned, safe_limit)).fetchall()
+        except sqlite3.OperationalError:
+            safe_query = self._sanitize_fts_query(cleaned)
+            if not safe_query:
+                return []
+            rows = self.conn.execute(sql, (safe_query, safe_limit)).fetchall()
         return [dict(r) for r in rows]
 
     # ---- Jarvis-style Local Knowledge Graph ----

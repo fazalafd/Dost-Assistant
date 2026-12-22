@@ -24,6 +24,7 @@ export class DostWorkerPool {
     this.roundRobin = new Map();
     this.shuttingDown = false;
     this.respawnEvents = [];
+    this._respawnTimers = new Set();
   }
 
   start() {
@@ -79,11 +80,13 @@ export class DostWorkerPool {
         const nextRestarts = record.restarts + 1;
         const delay = this.baseBackoffMs * Math.pow(2, record.restarts);
         this.respawnEvents.push({ role, slot, exitCode: code, attempt: nextRestarts, delayMs: delay });
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+          this._respawnTimers.delete(timer);
           if (!this.shuttingDown) {
             this._spawn(role, slot, nextRestarts);
           }
         }, delay);
+        this._respawnTimers.add(timer);
       }
     });
 
@@ -101,6 +104,9 @@ export class DostWorkerPool {
   }
 
   dispatch(role, type, payload = {}, timeoutMs = 5000) {
+    if (this.shuttingDown) {
+      return Promise.reject(new Error("Worker pool is shutting down"));
+    }
     const target = this._pickWorker(role);
     const taskId = randomUUID();
 
@@ -134,10 +140,10 @@ export class DostWorkerPool {
       .map((w) => {
         const taskId = randomUUID();
         return new Promise((resolve) => {
-          const timer = setTimeout(
-            () => resolve({ role: w.role, slot: w.slot, threadId: w.threadId, ok: false }),
-            1500
-          );
+          const timer = setTimeout(() => {
+            this.pending.delete(taskId);
+            resolve({ role: w.role, slot: w.slot, threadId: w.threadId, ok: false });
+          }, 1500);
           this.pending.set(taskId, {
             workerRef: w.worker,
             resolve: (res) => {
@@ -157,6 +163,14 @@ export class DostWorkerPool {
 
   async shutdown() {
     this.shuttingDown = true;
+    for (const timer of this._respawnTimers) {
+      clearTimeout(timer);
+    }
+    this._respawnTimers.clear();
+    for (const [taskId, entry] of this.pending.entries()) {
+      this.pending.delete(taskId);
+      entry.reject(new Error("Worker pool shut down"));
+    }
     await Promise.all(this.workers.map((w) => w.worker.terminate()));
   }
 }
